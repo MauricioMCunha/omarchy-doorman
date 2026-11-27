@@ -18,7 +18,16 @@ readonly real_sudo="/usr/bin/sudo"
 # DOORMAN_ASKPASS is a dev/test override only (e.g. a wrapper running the
 # Python broker.askpass, which needs DOORMAN_SOCKET set by the caller). Being
 # non-setgid, it is rejected by the production broker, which is correct.
-readonly askpass="${DOORMAN_ASKPASS:-/usr/lib/omarchy-doorman/doorman-askpass}"
+# Prefer the package path (/usr/lib); fall back to the pre-package install
+# location (/usr/local/lib) so an existing setup keeps working until it is
+# migrated to the package. DOORMAN_ASKPASS (dev/test) overrides both.
+if [[ -n "${DOORMAN_ASKPASS:-}" ]]; then
+  readonly askpass="$DOORMAN_ASKPASS"
+elif [[ -x /usr/lib/omarchy-doorman/doorman-askpass ]]; then
+  readonly askpass=/usr/lib/omarchy-doorman/doorman-askpass
+else
+  readonly askpass=/usr/local/lib/omarchy-doorman/doorman-askpass
+fi
 
 for arg in "$@"; do
   case "$arg" in

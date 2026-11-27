@@ -426,7 +426,7 @@ and both `chown`ed `doorman:<group>` and `chmod`ed `0660` immediately after
 | `/run/doorman/control.sock` | `doorman-ui` | members of `doorman-ui` — the service user and the single login user |
 
 The directory is created by systemd (`RuntimeDirectory=doorman`,
-`RuntimeDirectoryMode=0750`), so it is owned `doorman:doorman` and recreated
+`RuntimeDirectoryMode=0711`), so it is owned `doorman:doorman` and recreated
 at each service start. A socket's permission bits are enforced by the
 kernel at `connect()`, before the broker sees a byte. If a bind-time
 `chgrp` cannot be done (the group does not resolve, or the process lacks the
@@ -442,8 +442,9 @@ login user from *other* users, not the trusted UI from the agent: every
 process of the login user inherits `doorman-ui` after the re-login, so the
 distinction between Quickshell and an agent on that socket rests on the
 `comm` check of §6.9 and is bounded by §7. Second, the directory is
-`0750 doorman:doorman`; a caller reaches a socket inside it only if the path
-is traversable for that caller, and this directory-traversal path for the two
+`0711 doorman:doorman`; others get traverse-only (`--x`, not list), so a
+caller reaches a socket inside it only via that traverse — the real gate being
+each socket's own `0660` group ACL — and this directory-traversal path for the two
 caller groups is one of the items in the live verification (§6.13), not
 something the unit-test suite exercises.
 
@@ -1145,7 +1146,7 @@ claimed from the tests.
     under `/usr/lib/omarchy-doorman`, not in the login user's home, so
     `ProtectHome` does not block it (§6.7, resolved).
   - *Directory traversal for the socket callers.* `/run/doorman` is
-    `0750 doorman:doorman` (§6.6); that the askpass binary (egid
+    `0711 doorman:doorman` (§6.6); that the askpass binary (egid
     `doorman-askpass`) and the UI (group `doorman-ui`) reach their sockets
     through it was confirmed live on 2026-11-13 (§6.13).
   - *Live verification done.* The fork-exec race (both the post-connect and

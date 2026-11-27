@@ -90,7 +90,9 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Install build tooling
-        run: pacman -Sy --needed --noconfirm base-devel namcap
+        # -Syu, not -Sy: a partial upgrade (refresh without upgrade) is
+        # unsupported on Arch and can pull broken dependency combinations.
+        run: pacman -Syu --needed --noconfirm base-devel namcap
 
       - name: Create build user (makepkg refuses to run as root)
         run: |
@@ -98,10 +100,16 @@ jobs:
           cp -a "$GITHUB_WORKSPACE" /home/builder/src
           chown -R builder:builder /home/builder/src
 
-      - name: Lint PKGBUILD and validate .SRCINFO
+      - name: Lint PKGBUILD and check .SRCINFO is in sync
         run: |
-          su builder -c 'cd /home/builder/src/packaging && namcap PKGBUILD || true'
-          su builder -c 'cd /home/builder/src/packaging && makepkg --printsrcinfo > /dev/null'
+          su builder -c 'set -eu
+            cd /home/builder/src/packaging
+            out=$(namcap PKGBUILD || true); printf "%s\n" "$out"
+            if printf "%s\n" "$out" | grep -q " E: "; then
+              echo "namcap reported errors (E:)"; exit 1
+            fi
+            makepkg --printsrcinfo > /tmp/srcinfo.new
+            diff -u .SRCINFO /tmp/srcinfo.new'
 
       - name: Build the package from the checked-out tree
         run: |
@@ -117,9 +125,18 @@ jobs:
             makepkg -f --noconfirm --skipinteg
             pkg=omarchy-doorman-$pkgver-*-x86_64.pkg.tar.zst
             echo "built:"; printf "%s\n" $pkg
-            tar tf $pkg | grep -qx "usr/lib/omarchy-doorman/doorman-askpass"
-            tar tf $pkg | grep -qx "usr/lib/systemd/system/omarchy-doorman.service"
-            tar tf $pkg | grep -qx "usr/lib/sysusers.d/omarchy-doorman.conf"
+            contents=$(tar tf $pkg)
+            for f in \
+              usr/lib/omarchy-doorman/doorman-askpass \
+              usr/lib/omarchy-doorman/broker/__init__.py \
+              usr/lib/omarchy-doorman/broker/broker.py \
+              usr/lib/omarchy-doorman/scripts/run-doorman-broker \
+              usr/lib/systemd/system/omarchy-doorman.service \
+              usr/lib/sysusers.d/omarchy-doorman.conf \
+              usr/share/licenses/omarchy-doorman/LICENSE ; do
+              printf "%s\n" "$contents" | grep -qx "$f" || { echo "MISSING from package: $f"; exit 1; }
+            done
+            echo "all 7 expected files present"
           '
 
   # qmllint runs locally (scripts/qmllint-check), not here: it needs a real
