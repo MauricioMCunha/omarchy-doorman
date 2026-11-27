@@ -86,15 +86,17 @@ we found and fixed while building this.
 > is implemented and was verified end to end on a real machine on 2026-11-13
 > (the real `omarchy-doorman.service` unit, a real `sudo` round trip through
 > the Quickshell modal to a genuine `uid=0`), with the full unit-test suite
-> and `omarchy plugin validate` passing. The privileged half now ships as the
-> **`omarchy-doorman` pacman package** (installed under
-> `/usr/lib/omarchy-doorman`, not your home checkout); the package-based
-> install is pending its own end-to-end live re-check.
+> and `omarchy plugin validate` passing. The privileged half now ships as a
+> **signed `omarchy-doorman` pacman package** (installed under
+> `/usr/lib/omarchy-doorman`, not your home checkout), verified by pacman's
+> keyring; that signing/release pipeline and the package-based install are
+> pending (the signing key and live re-check are still to be set up).
 
 Doorman has two parts: the **plugin**, an Omarchy bar widget, and the
 **broker**, a **system** service (`omarchy-doorman.service`, running as a
 dedicated `doorman` user). `omarchy plugin add` handles the first; the broker
-is a package, with one group step and the `sudo` wrapper to wire up by hand.
+is a **signed** package you install with `pacman -U`, plus one group step and
+the `sudo` wrapper to wire up by hand.
 
 ```bash
 # 1. Add and enable the plugin (the bar widget) — validates the manifest,
@@ -102,37 +104,52 @@ is a package, with one group step and the `sudo` wrapper to wire up by hand.
 #    the widget without a full shell restart.
 omarchy plugin add https://github.com/MauricioMCunha/omarchy-doorman.git --enable
 
-# 2. Install the broker package (the privileged half). It builds from a
-#    SHA-256-pinned release and installs the setgid askpass binary, the
-#    broker, and the system unit under /usr/lib/omarchy-doorman, and creates
-#    the `doorman` system user and the `doorman-askpass` / `doorman-ui`
-#    groups. Nothing is read from the plugin checkout. See "Why a package,
-#    and why it needs root" below.
-yay -S omarchy-doorman
+# 2. Import Doorman's package-signing key ONCE and trust it locally. This is
+#    the security anchor (see "Why a signed package" below): pacman installs
+#    the broker only if it is signed by this key, whose private half lives
+#    only with the maintainer — a process running as you cannot forge it.
+#    Verify the fingerprint printed matches the one published in this README.
+curl -fLO https://raw.githubusercontent.com/MauricioMCunha/omarchy-doorman/main/keys/omarchy-doorman-signing.asc
+gpg --show-keys omarchy-doorman-signing.asc          # fingerprint must equal <SIGNING-KEY-FINGERPRINT>
+sudo pacman-key --add omarchy-doorman-signing.asc
+sudo pacman-key --lsign-key <SIGNING-KEY-FINGERPRINT>
 
-# 3. Add yourself to the `doorman-ui` group (single-user by design; the
+# 3. Download the signed broker package AND its .sig from the release, then
+#    install. pacman verifies the signature against the key above and refuses
+#    a tampered or unsigned package (Arch's default SigLevel requires it), so
+#    nothing a background agent can write is trusted across the privilege
+#    boundary. The package installs the setgid askpass binary, broker, and
+#    system unit under /usr/lib/omarchy-doorman and creates the `doorman`
+#    user and the `doorman-askpass` / `doorman-ui` groups.
+ver=0.1.0-1
+base=https://github.com/MauricioMCunha/omarchy-doorman/releases/download/v0.1.0
+curl -fLO "$base/omarchy-doorman-$ver-x86_64.pkg.tar.zst"
+curl -fLO "$base/omarchy-doorman-$ver-x86_64.pkg.tar.zst.sig"
+sudo pacman -U "omarchy-doorman-$ver-x86_64.pkg.tar.zst"
+
+# 4. Add yourself to the `doorman-ui` group (single-user by design; the
 #    package does not guess who you are).
 sudo usermod -aG doorman-ui "$USER"
 
-# 4. Start the broker (and have it start at boot).
+# 5. Start the broker (and have it start at boot).
 sudo systemctl enable --now omarchy-doorman.service
 
-# 5. Shadow `sudo` for this user so agents pick it up without any
+# 6. Shadow `sudo` for this user so agents pick it up without any
 #    per-agent configuration — see "Wiring up sudo" below for why this
 #    step is the one that actually makes Doorman useful.
 ln -s ~/.config/omarchy/plugins/mauricio.doorman/scripts/doorman-sudo ~/.local/bin/sudo
 
-# 6. Log out and back in. Group membership is read at login, so the bar
+# 7. Log out and back in. Group membership is read at login, so the bar
 #    widget (which runs as you, inside Quickshell) cannot reach the broker's
 #    control socket until you do.
 ```
 
 Nothing here replaces `/usr/bin/sudo`, edits `sudoers`, or touches anything
-under `/usr/share/omarchy/`. The `omarchy-doorman` package (step 2) is the one
-privileged part: it creates a system user and two groups, installs one small
-setgid binary (owned by root, not writable by you, under `/usr/lib`, outside
-this plugin's git checkout) and a system unit. Every step is explicit and
-reversible — see **Activating, updating, and removing** below.
+under `/usr/share/omarchy/`. The `omarchy-doorman` package (steps 2–3) is the
+one privileged part: it installs one small setgid binary (owned by root, not
+writable by you, under `/usr/lib`) and a system unit, and creates a system
+user and two groups. Every step is explicit and reversible — see
+**Activating, updating, and removing** below.
 
 **Exactly one login user.** `doorman-ui` must have exactly one login member:
 the broker is pinned to that one user's uid and refuses to start otherwise
@@ -146,17 +163,25 @@ If the broker is down it tells you to run `sudo systemctl enable --now
 omarchy-doorman.service`; if the askpass binary is missing or lost its
 setgid bit it tells you to install the `omarchy-doorman` package.
 
-### Why a package, and why it needs root
+### Why a signed package, and why it needs root
 
-**Why a package and not an install script in the checkout.** The privileged
-files must not be built or copied from the plugin checkout: that directory is
-writable by your login user, hence by a background agent, so a root install
-step that compiled its C or installed its systemd unit from there could be
-fed attacker-controlled inputs and run them as root. The `omarchy-doorman`
-package closes that: `makepkg` verifies the release tarball against a
-SHA-256 pinned in the package and builds only from its own integrity-checked
-copy, and `pacman` installs root-owned files under `/usr/lib` — none of it
-reads the checkout. The trust anchor is the pinned hash, outside your machine.
+**Why a *signed* package, not an install script and not a local build.** The
+privileged files must not be built, copied, or installed from anything your
+login user — hence a background agent — can write. An install script in the
+checkout fails that: it ran as root over agent-writable inputs. But building
+the package locally fails it too — `makepkg`/`yay` build as *you*, in a
+directory you can write, and `sudo pacman -U` would then install that
+user-built artifact as root: the same escalation, just moved. What actually
+closes it is a **signature**. The package is built and GPG-signed by the
+maintainer, whose private key is not on your machine; you import and locally
+trust the public key once (step 2); and `pacman -U` verifies every install
+against it, refusing anything not signed by that key. A process running as you
+can tamper with any local file but cannot forge that signature, so root never
+trusts agent-writable input. **The trust anchor is the signing key in pacman's
+keyring** — established out-of-band, outside any agent's reach. (A SHA-256 in
+the build recipe only pins the upstream source *download*; it does not protect
+the locally built package, which is why the signature, not the hash, is the
+anchor.)
 
 `sudo` lets *whoever calls it* choose the `SUDO_ASKPASS` helper. Nothing
 stops a background agent from invoking real `sudo` directly (bypassing
@@ -213,10 +238,15 @@ sudo systemctl start omarchy-doorman.service
 # privileged files, which live under /usr/lib.
 omarchy plugin update mauricio.doorman
 
-# Update the broker package. Its install scriptlet re-applies the setgid
-# identity and reloads systemd; then restart the unit to pick up the change.
-yay -Syu omarchy-doorman
-sudo systemctl restart omarchy-doorman.service
+# Update the broker package: download the new signed package + .sig from the
+# release and reinstall. pacman verifies the signature (key from step 2); the
+# install scriptlet re-applies the setgid identity, reloads systemd, and
+# try-restarts the running broker so the new code takes effect.
+ver=<new-version>
+base=https://github.com/MauricioMCunha/omarchy-doorman/releases/download/v${ver%-*}
+curl -fLO "$base/omarchy-doorman-$ver-x86_64.pkg.tar.zst"
+curl -fLO "$base/omarchy-doorman-$ver-x86_64.pkg.tar.zst.sig"
+sudo pacman -U "omarchy-doorman-$ver-x86_64.pkg.tar.zst"
 ```
 
 **Removing everything, in order:**
@@ -332,7 +362,7 @@ reviewed by anyone outside the project. Current gaps before a wider release:
   runs all rejected, and the same-user ptrace read blocked by the
   non-dumpable binary. That verification ran with the broker installed under
   `/usr/local/lib/omarchy-doorman`; the privileged half now ships as the
-  `omarchy-doorman` package under `/usr/lib/omarchy-doorman` (see
+  **signed** `omarchy-doorman` package under `/usr/lib/omarchy-doorman` (see
   **Installing**), whose package-based install is pending its own live
   re-check. That verification was on an already-set-up account, not a clean
   one (see above). The shape-B fix is on `main` (`f108332`); #9558 stayed

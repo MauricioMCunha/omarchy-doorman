@@ -145,5 +145,45 @@
 
 **Files:** none in this repo (the AUR repo is separate).
 
-- [ ] **Step 1:** Push `PKGBUILD` + `.SRCINFO` to the AUR package repo (needs the user's AUR account/SSH key — user action).
-- [ ] **Step 2:** Comment on marketplace #15997: describe the UI/package split, the SHA-256-pinned AUR source as the root-controlled trust anchor that removes all privileged checkout reads, link the new commit/tag, and request re-review. (External-facing → user authorizes the post.)
+- [ ] **Step 1:** ~~Push `PKGBUILD` + `.SRCINFO` to the AUR package repo.~~ Superseded — see the 2026-11-27 revision below.
+- [ ] **Step 2:** ~~Comment on #15997 citing the SHA-256-pinned AUR source as the anchor.~~ Superseded — the signed package is the anchor; see below.
+
+---
+
+## Revision — 2026-11-27 (signed-package model, after the cloud review of PR #2)
+
+The cloud reviews showed AUR+sha256 does not fully close the finding (the
+`yay`/local build happens as the login user and `sudo pacman -U` installs a
+user-written artifact). The trust anchor becomes a **GPG signature verified by
+pacman's keyring**. Tasks 1–3, 5, 6 stand. Tasks 4 and 8 are replaced by 4′,
+7 stands, and 8′/9′ below. Everything here that signs, pushes, or publishes is
+a user-gated "four-stops" action.
+
+### Task 4′: Signing key + signed, tagged release
+
+- [ ] Generate a dedicated signing key (documented for the user to run):
+  `gpg --quick-generate-key "Omarchy Doorman Signing" <algo> sign`. Export the
+  public half to `keys/omarchy-doorman-signing.asc`; put the fingerprint in the
+  README (replace `<SIGNING-KEY-FINGERPRINT>` placeholders). Commit the `.asc`.
+- [ ] Tag `v0.1.0`; pin the real `sha256sums` in the PKGBUILD (source download
+  integrity) and regenerate `.SRCINFO`. (Push of the tag = user-gated.)
+- [ ] Build the package in a **clean chroot** (`pkgctl build` or
+  `extra-x86_64-build`), producing `omarchy-doorman-0.1.0-1-x86_64.pkg.tar.zst`.
+- [ ] GPG-detach-sign the package → `.pkg.tar.zst.sig`.
+- [ ] Verify locally: with the key imported + lsigned, `pacman -U` **accepts**
+  the signed package and **rejects** a byte-flipped copy (sign check works).
+- [ ] Publish the package + `.sig` as assets on the `v0.1.0` GitHub release.
+
+### Task 8′: Update the submission
+
+- [ ] Comment on marketplace #15997: describe the UI/package split and that the
+  **signed package verified by pacman's keyring** is the trust anchor that
+  removes all agent-writable input from the privileged step (not the SHA-256,
+  which only pins the source download); link the tag/release; request
+  re-review. (User authorizes the post.)
+
+### Note on AUR
+
+AUR is deferred/optional (discovery only) and is **not** the secure path, since
+`yay` builds locally as the user. If added later, the README must say the
+signed `pacman -U` is the supported secure install.

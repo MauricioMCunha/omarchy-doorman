@@ -468,7 +468,18 @@ no checkout and needs no install-time substitution.
 package copy under `/usr/lib/omarchy-doorman`, not from the login user's home
 checkout — the `omarchy-doorman` package places it there and the unit's
 `WorkingDirectory`/`ExecStart` point at it. So `ProtectHome=read-only` never
-has to grant the broker access to anything under `/home`. (Earlier revisions
+has to grant the broker access to anything under `/home`.
+
+**Install trust anchor.** The package is **GPG-signed by the maintainer** and
+installed with `pacman -U`, which verifies the signature against a key the
+user imported into pacman's keyring out-of-band. This is what closes the
+privilege-boundary concern raised in review (#15997): the privileged install
+step consumes no agent-writable input it trusts — a same-user process can
+tamper with any local file but cannot forge the signature, so `pacman` refuses
+a tampered or unsigned package. Building locally (`makepkg`/`yay`) does *not*
+provide this (it builds as the login user and then `pacman -U`s a user-written
+artifact), so the signed prebuilt package is the supported install path; a
+SHA-256 in the build recipe only pins the upstream source download. (Earlier revisions
 ran the broker from the home checkout, where `ProtectHome` plus a `0700` home
 could block it; the broker code now lives under `/usr/lib` alongside the
 askpass binary.)

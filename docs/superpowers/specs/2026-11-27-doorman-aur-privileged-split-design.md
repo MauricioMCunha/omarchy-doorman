@@ -153,3 +153,38 @@ for Omarchy, easy discovery, pacman verifies the fixed hash at build.
 - Users/groups via `sysusers.d`; setgid applied in `.install` post_install.
 - Login user added to `doorman-ui` manually (documented), not auto-guessed.
 - Delete `scripts/doorman-install-askpass` from the user path rather than keep it.
+
+## Revision — 2026-11-27 (after the cloud review of PR #2)
+
+Two independent cloud reviews of PR #2 found that **AUR + a SHA-256-pinned
+source does not fully close the finding.** `yay -S` (and a local `makepkg`)
+build the package **as the login user**, in a user-writable directory, and
+`sudo pacman -U` then installs that user-built artifact and runs its `.install`
+as root. A same-user background agent — the exact threat actor — can tamper
+with the PKGBUILD, the `.install`, the built sources, or swap the finished
+`.pkg.tar.zst` before root installs it. That is the same user→root escalation,
+moved from the checkout to the build cache. The pinned SHA-256 only protects
+the upstream *source download*, not the locally built package.
+
+**Decision (chosen):** distribute a **GPG-signed prebuilt package**, verified
+by **pacman's keyring**, as the supported install path.
+
+- A **dedicated project signing key** is generated for `omarchy-doorman`. Its
+  public half is published in the repo (`keys/omarchy-doorman-signing.asc`)
+  with the fingerprint printed in the README; the user imports it once
+  (`pacman-key --add` + `--lsign-key`) — an out-of-band, root-controlled trust
+  anchor.
+- Releases ship the built `.pkg.tar.zst` **and** a detached `.sig`. Install is
+  `pacman -U <pkg>`, which, under Arch's default `SigLevel`, refuses a package
+  not signed by a trusted key. A same-user attacker cannot forge the signature,
+  so the privileged step trusts no agent-writable input.
+- The package is built in a **clean chroot** (`pkgctl build` / devtools) before
+  signing, so the build itself consumes no agent-writable input either.
+- `makepkg`/`yay` local builds are explicitly **not** the secure path (they
+  reintroduce the window); the README says so. AUR may still be offered later
+  for discovery, but the signed `pacman -U` is the supported secure install.
+
+The trust anchor moves from "a hash in a recipe" to "a signature verified
+against a key in pacman's keyring." Everything else in this design (the
+`/usr/lib` layout, sysusers, the `.install` setgid/migration, the deleted
+checkout installer) stands.
