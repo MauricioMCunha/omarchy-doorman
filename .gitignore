@@ -17,3 +17,10 @@ __pycache__/
 
 # Isolated worktrees for subagent-driven implementation work
 .worktrees/
+
+# makepkg / chroot build output
+packaging/*.pkg.tar.zst*
+packaging/*.log
+packaging/*.tar.gz
+packaging/src/
+packaging/pkg/
