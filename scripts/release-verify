@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Verify a signed omarchy-doorman release artifact WITHOUT root and without
+# touching your keyrings. Usage: scripts/release-verify <pkg.tar.zst> [pubkey.asc]
+# Checks: signature good + expected fingerprint, a one-byte-flipped copy is
+# rejected, hardening flags on the setgid helper, and the installed file list.
+set -euo pipefail
+
+pkg=${1:?usage: release-verify <pkg.tar.zst> [pubkey.asc]}
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+key=${2:-$here/keys/omarchy-doorman-signing.asc}
+sig=$pkg.sig
+expect=95269EAC7E0B514FA591062F63873DC87C294E12
+want_files=(
+  usr/lib/omarchy-doorman/broker/__init__.py
+  usr/lib/omarchy-doorman/broker/broker.py
+  usr/lib/omarchy-doorman/doorman-askpass
+  usr/lib/omarchy-doorman/scripts/run-doorman-broker
+  usr/lib/systemd/system/omarchy-doorman.service
+  usr/lib/sysusers.d/omarchy-doorman.conf
+  usr/share/licenses/omarchy-doorman/LICENSE
+)
+
+[[ -f $pkg && -f $sig ]] || { echo "missing $pkg or $sig" >&2; exit 2; }
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+export GNUPGHOME=$work/gnupg; mkdir -m 700 "$GNUPGHOME"
+fail=0; ok() { echo "ok   $*"; }; bad() { echo "FAIL $*"; fail=1; }
+
+got=$(gpg --show-keys --with-colons "$key" | awk -F: '/^fpr/{print $10; exit}')
+[[ $got == "$expect" ]] && ok "key file fingerprint" || bad "key fingerprint $got"
+gpg --batch -q --import "$key"
+
+st=$(gpg --batch --status-fd 1 --verify "$sig" "$pkg" 2>/dev/null || true)
+grep -q "VALIDSIG $expect" <<<"$st" && ok "signature valid" || bad "signature not valid"
+
+cp "$pkg" "$work/t.pkg"; cp "$sig" "$work/t.pkg.sig"
+printf '\x00' | dd of="$work/t.pkg" bs=1 seek=100 conv=notrunc 2>/dev/null
+st=$(gpg --batch --status-fd 1 --verify "$work/t.pkg.sig" "$work/t.pkg" 2>/dev/null || true)
+grep -q BADSIG <<<"$st" && ok "tampered copy rejected" || bad "tampered copy NOT rejected"
+
+mapfile -t have < <(bsdtar -tf "$pkg" | grep -v '/$' | grep -v '^\.')
+diff <(printf '%s\n' "${want_files[@]}" | sort) <(printf '%s\n' "${have[@]}" | sort) >/dev/null \
+  && ok "file list matches" || bad "file list differs"
+
+bsdtar -xOf "$pkg" usr/lib/omarchy-doorman/doorman-askpass >"$work/helper"
+fl=$(readelf -dW "$work/helper")
+grep -q BIND_NOW <<<"$fl" && grep -q PIE <<<"$fl" && ok "helper PIE + full RELRO" || bad "helper lacks PIE/RELRO"
+
+exit $fail

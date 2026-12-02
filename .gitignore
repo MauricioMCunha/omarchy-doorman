@@ -24,3 +24,6 @@ packaging/*.log
 packaging/*.tar.gz
 packaging/src/
 packaging/pkg/
+
+# graphify output (rebuild with: graphify update .)
+graphify-out/
