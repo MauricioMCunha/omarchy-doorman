@@ -55,7 +55,7 @@ esac
 
 [[ -x "$askpass" || -f "$askpass" ]] || {
   echo "doorman: askpass helper not installed at $askpass — run" \
-       "'yay -S omarchy-doorman' once first" >&2
+       "the signed omarchy-doorman package first (see the README: 'Installing')" >&2
   exit 1
 }
 
