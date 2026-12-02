@@ -110,9 +110,9 @@ omarchy plugin add https://github.com/MauricioMCunha/omarchy-doorman.git --enabl
 #    only with the maintainer — a process running as you cannot forge it.
 #    Verify the fingerprint printed matches the one published in this README.
 curl -fLO https://raw.githubusercontent.com/MauricioMCunha/omarchy-doorman/main/keys/omarchy-doorman-signing.asc
-gpg --show-keys omarchy-doorman-signing.asc          # fingerprint must equal <SIGNING-KEY-FINGERPRINT>
+gpg --show-keys omarchy-doorman-signing.asc   # must show: 9526 9EAC 7E0B 514F A591  062F 6387 3DC8 7C29 4E12
 sudo pacman-key --add omarchy-doorman-signing.asc
-sudo pacman-key --lsign-key <SIGNING-KEY-FINGERPRINT>
+sudo pacman-key --lsign-key 95269EAC7E0B514FA591062F63873DC87C294E12
 
 # 3. Download the signed broker package AND its .sig from the release, then
 #    install. pacman verifies the signature against the key above and refuses
