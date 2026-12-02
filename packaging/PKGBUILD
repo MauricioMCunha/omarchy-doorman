@@ -11,11 +11,12 @@ depends=('python' 'systemd' 'bash')
 # split, and a single artifact keeps install/verify simple.
 options=('!debug')
 install="$pkgname.install"
-# The source is a fixed, tagged release tarball; its sha256 (set at release
-# time, Task 4) is the trust anchor. makepkg verifies it and builds only from
-# its own integrity-checked srcdir — nothing is read from the plugin checkout.
+# The source is a fixed, tagged release tarball; its sha256 pins the upstream
+# download only. The install trust anchor is the project's GPG signature on the
+# built package, verified by pacman's keyring (see README "Installing"); a
+# local makepkg/yay build as the login user is NOT the secure path.
 source=("$pkgname-$pkgver.tar.gz::https://github.com/MauricioMCunha/omarchy-doorman/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('cff1e6c32106210a495ca9097ec4a7e4305621b77495db00fb04cb42e9924d1a')
 
 _src="omarchy-doorman-$pkgver"
 
