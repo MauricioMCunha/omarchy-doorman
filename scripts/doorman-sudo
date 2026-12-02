@@ -6,7 +6,7 @@ set -euo pipefail
 # Explicit non-interactive/stdin modes remain untouched.
 
 readonly real_sudo="/usr/bin/sudo"
-# The helper installed by scripts/doorman-install-askpass (SPEC.md §6.13)
+# The helper installed by the omarchy-doorman package (SPEC.md §6.13)
 # is a root-owned, setgid `doorman-askpass` binary (mode 2755) at a fixed path
 # outside the plugin's checkout. Its identity is its effective gid, which the
 # kernel records at connect() and the broker reads via SO_PEERCRED. The socket
@@ -18,7 +18,16 @@ readonly real_sudo="/usr/bin/sudo"
 # DOORMAN_ASKPASS is a dev/test override only (e.g. a wrapper running the
 # Python broker.askpass, which needs DOORMAN_SOCKET set by the caller). Being
 # non-setgid, it is rejected by the production broker, which is correct.
-readonly askpass="${DOORMAN_ASKPASS:-/usr/local/lib/omarchy-doorman/doorman-askpass}"
+# Prefer the package path (/usr/lib); fall back to the pre-package install
+# location (/usr/local/lib) so an existing setup keeps working until it is
+# migrated to the package. DOORMAN_ASKPASS (dev/test) overrides both.
+if [[ -n "${DOORMAN_ASKPASS:-}" ]]; then
+  readonly askpass="$DOORMAN_ASKPASS"
+elif [[ -x /usr/lib/omarchy-doorman/doorman-askpass ]]; then
+  readonly askpass=/usr/lib/omarchy-doorman/doorman-askpass
+else
+  readonly askpass=/usr/local/lib/omarchy-doorman/doorman-askpass
+fi
 
 for arg in "$@"; do
   case "$arg" in
@@ -46,7 +55,7 @@ esac
 
 [[ -x "$askpass" || -f "$askpass" ]] || {
   echo "doorman: askpass helper not installed at $askpass — run" \
-       "'sudo scripts/doorman-install-askpass' once first" >&2
+       "the signed omarchy-doorman package first (see the README: 'Installing')" >&2
   exit 1
 }
 

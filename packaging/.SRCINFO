@@ -1,0 +1,16 @@
+pkgbase = omarchy-doorman
+	pkgdesc = Local, human-approved sudo for background AI agents — privileged broker and setgid askpass helper
+	pkgver = 0.1.0
+	pkgrel = 1
+	url = https://github.com/MauricioMCunha/omarchy-doorman
+	install = omarchy-doorman.install
+	arch = x86_64
+	license = MIT
+	depends = python
+	depends = systemd
+	depends = bash
+	options = !debug
+	source = omarchy-doorman-0.1.0.tar.gz::https://github.com/MauricioMCunha/omarchy-doorman/archive/refs/tags/v0.1.0.tar.gz
+	sha256sums = cff1e6c32106210a495ca9097ec4a7e4305621b77495db00fb04cb42e9924d1a
+
+pkgname = omarchy-doorman

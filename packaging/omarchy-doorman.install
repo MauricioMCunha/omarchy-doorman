@@ -1,0 +1,73 @@
+_bin=/usr/lib/omarchy-doorman/doorman-askpass
+_old_unit=/etc/systemd/system/omarchy-doorman.service
+_old_dir=/usr/local/lib/omarchy-doorman
+
+_migrate_old_deployment() {
+  # Pre-package installs (the removed scripts/doorman-install-askpass) wrote the
+  # unit to /etc/systemd/system, which takes precedence over the package's
+  # /usr/lib copy, and the broker to /usr/local/lib. Remove them so the package
+  # actually takes over; otherwise systemd keeps running the old broker and
+  # upgrades never take effect.
+  if [ -e "$_old_unit" ] || [ -d "$_old_dir" ]; then
+    echo "omarchy-doorman: migrating a pre-package install to the package layout" >&2
+    systemctl disable --now omarchy-doorman.service 2>/dev/null || true
+    rm -f "$_old_unit"
+    rm -rf "$_old_dir"
+  fi
+}
+
+post_install() {
+  # Create the system user and groups NOW, not via the pacman systemd-sysusers
+  # hook: that hook runs at end-of-transaction, after this scriptlet, so the
+  # doorman-askpass group would not yet exist when we chgrp below. Explicit and
+  # idempotent — safe to run here and again at the hook.
+  systemd-sysusers /usr/lib/sysusers.d/omarchy-doorman.conf
+
+  _migrate_old_deployment
+
+  # Apply the setgid identity now that the group exists.
+  chgrp doorman-askpass "$_bin"
+  chmod 2755 "$_bin"
+
+  # pacman does NOT abort a transaction when a scriptlet exits non-zero (it only
+  # warns), so these checks cannot fail the install — they print a loud warning
+  # plus the exact fix, so a broken identity is never silent.
+  local owner_group mode
+  owner_group=$(stat -c '%U:%G' "$_bin" 2>/dev/null || echo '?')
+  mode=$(stat -c '%a' "$_bin" 2>/dev/null || echo 0)
+  if [ "$owner_group" != "root:doorman-askpass" ] || [ $(( 0$mode & 02000 )) -eq 0 ]; then
+    echo "omarchy-doorman: WARNING: askpass identity did not stick (got $owner_group, mode $mode). Fix with:" >&2
+    echo "    sudo chgrp doorman-askpass $_bin && sudo chmod 2755 $_bin" >&2
+  fi
+
+  # A nosuid mount does NOT change the stored mode bits (stat still shows 2755);
+  # it strips the setgid effect only at execve time, so check the mount options
+  # directly rather than trusting the mode.
+  if findmnt -no OPTIONS -T "$_bin" 2>/dev/null | grep -qw nosuid; then
+    echo "omarchy-doorman: WARNING: $_bin is on a nosuid mount — the setgid bit is ignored at exec, so the broker will reject every request. Install onto a suid-capable filesystem." >&2
+  fi
+
+  systemctl daemon-reload || true
+
+  cat <<'MSG'
+omarchy-doorman: installed. Two manual steps remain (single-user by design):
+  1) Add your login user to the doorman-ui group, then re-login:
+       sudo usermod -aG doorman-ui "$USER"
+  2) Enable and start the broker:
+       sudo systemctl enable --now omarchy-doorman.service
+MSG
+}
+
+post_upgrade() {
+  post_install "$@"
+  # The old broker process keeps running until restarted; pick up the new code.
+  # try-restart is a no-op if the unit is not active, so it is safe always.
+  systemctl try-restart omarchy-doorman.service >/dev/null 2>&1 || true
+}
+
+pre_remove() {
+  # Stop and disable the unit before its file is removed, so removal is clean.
+  # The doorman user and the doorman-askpass/doorman-ui groups are left in
+  # place (sysusers does not remove; they own nothing once the files are gone).
+  systemctl disable --now omarchy-doorman.service 2>/dev/null || true
+}
