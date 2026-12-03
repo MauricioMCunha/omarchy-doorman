@@ -470,19 +470,20 @@ checkout — the `omarchy-doorman` package places it there and the unit's
 `WorkingDirectory`/`ExecStart` point at it. So `ProtectHome=read-only` never
 has to grant the broker access to anything under `/home`.
 
-**Install trust anchor.** The package is **GPG-signed by the maintainer** and
-installed with `pacman -U`, which verifies the signature against a key the
-user imported into pacman's keyring out-of-band. This is what closes the
-privilege-boundary concern raised in review (#15997): the privileged install
-step consumes no agent-writable input it trusts — a same-user process can
-tamper with any local file but cannot forge the signature, so `pacman` refuses
-a tampered or unsigned package. Building locally (`makepkg`/`yay`) does *not*
-provide this (it builds as the login user and then `pacman -U`s a user-written
-artifact), so the signed prebuilt package is the supported install path; a
-SHA-256 in the build recipe only pins the upstream source download. (Earlier revisions
-ran the broker from the home checkout, where `ProtectHome` plus a `0700` home
-could block it; the broker code now lives under `/usr/lib` alongside the
-askpass binary.)
+**Install trust anchor.** The maintainer GPG-signs the prebuilt package.
+The user verifies the maintainer's fingerprint out of band and imports the
+public key into pacman's keyring. The privileged transaction must require a
+trusted package signature. The documented install and update commands pass a
+root-owned `/etc/pacman-doorman.conf` to pacman. It includes the system
+configuration and then sets `LocalFileSigLevel = Required TrustedOnly` in
+`[options]`. This applies the requirement in the transaction even when
+the host allows unsigned local packages, as requested in the 2026-12-03
+[marketplace review](https://github.com/omacom/omarchy-plugin-marketplace/issues/15997#issuecomment-7376595932).
+The 2026-12-02 migration established acceptance of the signed release and
+rejection of a tampered copy carrying its signature
+([traceability record](docs/TRACE.md)). An ordinary local build
+(`makepkg`/`yay`) produces a user-writable artifact. A SHA-256 in the build
+recipe only pins the upstream source download.
 
 The unit additionally sets `NoNewPrivileges`, `PrivateTmp`,
 `RestrictAddressFamilies=AF_UNIX` (the broker never needs any other socket
@@ -1065,9 +1066,7 @@ socket and shares no egid; for a pre-connect fork the connector is judged by
 its own egid), and the same-uid ptrace/memory read of the secret
 (`PR_SET_DUMPABLE`). **Confirmed live on 2026-11-13**, against the real
 system unit (`User=doorman`, broker then running from
-`/usr/local/lib/omarchy-doorman`; now `/usr/lib/omarchy-doorman` via the
-`omarchy-doorman` package, whose packaged deployment is pending its own live
-re-check), a real `sudo` round trip and a real
+`/usr/local/lib/omarchy-doorman`), a real `sudo` round trip and a real
 Quickshell session: the full human round trip (`sudo id` → modal → approve →
 a genuine `uid=0`); the four kernel assumptions from the design spike
 (setgid survives `sudo -A`; the socket group ACL refuses a non-member; the
@@ -1079,13 +1078,19 @@ symlink/environment audits (absent in the shipped code); the second-user
 (cross-uid) rejection; and the degraded-state check. The full unit-test
 suite (37/37) passes alongside. These were run by a human with root, as
 enumerated in Task 12 of
-`docs/superpowers/plans/2026-11-09-askpass-identity-shape-b.md`. **Still not
-done:** the same exercise from a *clean* account that never had Doorman
-installed (fresh install → reload → approve → removal → rollback), and any
-independent third-party review — both tracked in §7. The unit-test suite
-alone does not substitute for live verification (this project's own repeated
-lesson), which is why the above was run against real units rather than
-claimed from the tests.
+`docs/superpowers/plans/2026-11-09-askpass-identity-shape-b.md`.
+
+**Confirmed live on 2026-12-02.** The signed v0.1.0 package migrated an
+existing installation to the packaged system unit and broker under
+`/usr/lib`. Pacman rejected the tampered copy and accepted the signed
+package. The broker ran as `doorman` with the expected socket groups and
+modes, and a real `doorman-sudo id` approval returned `uid=0`.
+See [the migration record](docs/TRACE.md).
+
+**Pending verification.** Run the full lifecycle from a clean account
+(fresh install → reload → approve → removal → rollback) and repeat the
+November security checks against the packaged deployment. The dedicated
+signature policy in §6.7 awaits a privileged retest and marketplace review.
 
 ## 7. Known limitations
 
