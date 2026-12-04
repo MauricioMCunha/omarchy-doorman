@@ -92,7 +92,7 @@ jobs:
       - name: Install build tooling
         # -Syu, not -Sy: a partial upgrade (refresh without upgrade) is
         # unsupported on Arch and can pull broken dependency combinations.
-        run: pacman -Syu --needed --noconfirm base-devel namcap
+        run: pacman -Syu --needed --noconfirm base-devel gnupg namcap python
 
       - name: Create build user (makepkg refuses to run as root)
         run: |
@@ -138,6 +138,11 @@ jobs:
             done
             echo "all 7 expected files present"
           '
+
+      - name: Verify local package signature policy
+        run: |
+          su builder -c 'python3 /home/builder/src/tests/check_package_signature_policy.py \
+            /home/builder/pkgbuild/omarchy-doorman-*-x86_64.pkg.tar.zst'
 
   # qmllint runs locally (scripts/qmllint-check), not here: it needs a real
   # Quickshell + Omarchy shell install to resolve Quickshell's `qs.*`

@@ -30,7 +30,12 @@ def main() -> int:
     if args.action == "pending":
         result = call(args.socket, {"type": "pending"})
     elif args.action == "stats":
-        result = call(args.socket, {"type": "stats"})
+        try:
+            result = call(args.socket, {"type": "stats"})
+        except PermissionError:
+            result = {"ok": False, "error": "control_socket_denied"}
+        except (OSError, RuntimeError, ValueError):
+            result = {"ok": False, "error": "broker_status_unavailable"}
     elif args.action == "cancel":
         result = call(args.socket, {"type": "cancel", "request_id": args.request_id, "nonce": args.nonce})
     else:

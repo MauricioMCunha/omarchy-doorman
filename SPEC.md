@@ -1089,8 +1089,10 @@ See [the migration record](docs/TRACE.md).
 
 **Pending verification.** Run the full lifecycle from a clean account
 (fresh install → reload → approve → removal → rollback) and repeat the
-November security checks against the packaged deployment. The dedicated
-signature policy in §6.7 awaits a privileged retest and marketplace review.
+November security checks against the packaged deployment. The Omarchy
+marketplace [approved snapshot `4c17f6c`](https://github.com/omacom/omarchy-plugin-marketplace/issues/15997#issuecomment-7393948266)
+on 2026-12-03. A privileged retest of the signature policy in §6.7 remains
+pending.
 
 ## 7. Known limitations
 
@@ -1144,7 +1146,8 @@ signature policy in §6.7 awaits a privileged retest and marketplace review.
     the install script, but supplementary groups are read at login: the UI
     (Quickshell) cannot reach the control socket until the user has logged
     out and back in. The install script says so; until then the widget
-    reports the broker as unreachable.
+    reports that the session cannot access the broker and prompts the user
+    to sign out and back in after joining the group.
   - *`doorman-ui` has exactly one login member.* `scripts/run-doorman-broker`
     refuses to start unless exactly one login user is in the group (or
     `DOORMAN_OWNER_UID` names one), and every uid check is pinned to that

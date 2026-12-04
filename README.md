@@ -87,10 +87,9 @@ we found and fixed while building this.
 > the packaged deployment, and a real approval through the Quickshell
 > modal returned `uid=0`. See [the migration record](docs/TRACE.md).
 >
-> [Marketplace review #15997](https://github.com/omacom/omarchy-plugin-marketplace/issues/15997#issuecomment-7376595932) remains open.
-> The 2026-12-03 review requires the privileged transaction to enforce a
-> trusted package signature. Use the dedicated pacman configuration below
-> for installation and updates.
+> The marketplace approved snapshot `4c17f6c` on 2026-12-03.
+> Use the dedicated pacman configuration below for installation and updates.
+> [Marketplace listing](https://omarchyplugins.com/plugin.html?id=mauricio.doorman) · [Publication record](https://github.com/omacom/omarchy-plugin-marketplace/issues/15997#issuecomment-7393948266)
 
 Doorman has two parts: the **plugin**, an Omarchy bar widget, and the
 **broker**, a **system** service (`omarchy-doorman.service`, running as a
@@ -348,25 +347,23 @@ step can put a file there, not the plain `askpass.py` in the plugin folder.
 - Not a keylogger-proofing tool, a sandbox, or a replacement for `sudoers`
   policy — it's a human-in-the-loop gate in front of the normal `sudo`
   mechanism.
-- Not (yet) audited by anyone other than the people who built it. See the
-  status note below before trusting it with anything that matters.
 
 ## Project status
 
-Doorman is in **private beta**, designed for one user running background
-coding agents on a local development machine. Current gaps before a wider
-release:
+Doorman is published in the Omarchy plugin marketplace and is designed for
+one user running background coding agents on a local development machine.
+The marketplace approved the reviewed snapshot. A full independent security
+audit is still pending.
 
-- CI runs the Python test suite, a compile check, and a secret scan on every
-  push; `qmllint` still runs manually (see below) — GitHub-hosted runners
-  don't have Quickshell/Omarchy installed, and there's no package for either.
+- CI runs the Python tests, build checks, and secret scan. The Arch job
+  checks the local package signature policy against the built package.
+  `qmllint` runs locally with Omarchy and Quickshell installed.
 - Tested live against a real Quickshell/Omarchy session and real `sudo` — bar
   widget, popup, the approval modal, and a full `sudo` round trip through the
   wrapper all exercised end to end — but only on an existing, already-set-up
   account. Not yet tested from a clean one: fresh `omarchy plugin add`,
   shell reload, broker toggle, approval, cancellation, expiry, removal, and
   rollback, all on an account that never had Doorman on it before.
-- Threat model and plugin lifecycle haven't had an independent review.
 - The current identity design (a setgid askpass binary plus kernel-checked
   socket ACLs, [`SPEC.md` §6.13](SPEC.md#7-known-limitations)) is
   implemented, unit-tested, and **verified live** on 2026-11-13 against the
@@ -377,8 +374,7 @@ release:
   `/usr/local/lib/omarchy-doorman`. The 2026-12-02 package validation covered
   migration and the successful approval flow. A repeat of the November
   security checks against the packaged deployment remains pending. The
-  shape-B fix is on `main` (`f108332`), #9558 stayed closed, and marketplace
-  review continues in #15997.
+  shape-B fix is on `main` (`f108332`), and #9558 stayed closed.
 
 None of that changes what's already true today: the secret never leaves the
 approval path, every request is single-use and identity-checked, and the

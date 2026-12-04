@@ -32,6 +32,7 @@ Panel {
   // Health model, read once and reused across the header, status box and glyphs.
   readonly property int pendingCount: (hostWidget && hostWidget.requests) ? hostWidget.requests.length : 0
   readonly property bool online: !!(hostWidget && hostWidget.brokerOnline)
+  readonly property bool accessDenied: !!(hostWidget && hostWidget.metrics.error === "control_socket_denied")
   readonly property bool setupOk: !hostWidget || hostWidget.metric("askpass_identity_available") !== 0
   readonly property bool healthy: online && setupOk
   readonly property color okColor: Color.accent
@@ -39,10 +40,11 @@ Panel {
   readonly property string statusGlyph: healthy ? "󰄬" : "󰀪"
   readonly property string statusTitle: online
     ? (setupOk ? "No pending authorization" : "Setup incomplete")
-    : "Broker unavailable"
+    : (accessDenied ? "Broker access denied" : "Broker unavailable")
   readonly property string statusSubtitle: online
-    ? (setupOk ? "All clear — new requests appear here." : "Install the omarchy-doorman package to finish setup.")
-    : "sudo systemctl enable --now omarchy-doorman.service"
+    ? (setupOk ? "All clear — new requests appear here." : "Check the installed omarchy-doorman package and askpass helper.")
+    : (accessDenied ? "Check membership in doorman-ui. If you just joined, sign out and back in."
+                    : "Check systemctl status omarchy-doorman.service.")
 
   function open() {
     if (root.hostWidget) root.hostWidget.poll()
@@ -88,7 +90,8 @@ Panel {
         PanelHero {
           width: parent.width
           title: "Doorman"
-          meta: root.online ? "SYSTEM SERVICE · ONLINE" : "SYSTEM SERVICE · OFFLINE"
+          meta: root.online ? "SYSTEM SERVICE · ONLINE"
+                            : (root.accessDenied ? "SYSTEM SERVICE · ACCESS DENIED" : "SYSTEM SERVICE · UNAVAILABLE")
           foreground: root.contentForeground
           fontFamily: root.contentFontFamily
           iconComponent: Component {
